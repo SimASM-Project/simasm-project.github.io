@@ -19,12 +19,15 @@
             justify-content: space-between;
             align-items: center;
             margin-bottom: 1rem;
+            flex-wrap: wrap;
+            gap: 1rem;
         }
 
         .playground-controls {
             display: flex;
             gap: 0.5rem;
             align-items: center;
+            flex-wrap: wrap;
         }
 
         .steps-input {
@@ -62,6 +65,7 @@
             border-radius: 0.25rem;
             background: white;
             cursor: pointer;
+            min-width: 280px;
         }
 
         .output-tabs {
@@ -112,6 +116,38 @@
             background: var(--bg-color);
             font-weight: 600;
         }
+
+        .example-description {
+            background: var(--bg-color);
+            border: 1px solid var(--border-color);
+            border-radius: 0.5rem;
+            padding: 1rem;
+            margin-bottom: 1rem;
+            font-size: 0.9rem;
+        }
+
+        .example-description h3 {
+            margin: 0 0 0.5rem 0;
+            color: var(--primary-color);
+        }
+
+        .example-description p {
+            margin: 0;
+            color: var(--secondary-color);
+        }
+
+        .example-description .theory {
+            margin-top: 0.5rem;
+            padding-top: 0.5rem;
+            border-top: 1px solid var(--border-color);
+            font-family: 'Fira Code', monospace;
+            font-size: 0.8rem;
+        }
+
+        optgroup {
+            font-weight: 600;
+            color: var(--primary-color);
+        }
     </style>
 </head>
 <body>
@@ -134,9 +170,20 @@
             <div class="playground-controls">
                 <select class="example-selector" id="exampleSelect">
                     <option value="">-- Load Example --</option>
-                    <option value="counter">Simple Counter</option>
-                    <option value="queue">Basic Queue</option>
-                    <option value="conditional">Conditional Logic</option>
+                    <optgroup label="M/M/1 Queue Models">
+                        <option value="mm1_eg">M/M/1 Event Graph Model</option>
+                        <option value="mm1_acd">M/M/1 Activity Cycle Diagram Model</option>
+                    </optgroup>
+                    <optgroup label="Experiments (Little's Law)">
+                        <option value="littles_law_eg">Little's Law - Event Graph</option>
+                        <option value="littles_law_acd">Little's Law - Activity Cycle Diagram</option>
+                    </optgroup>
+                    <optgroup label="Verification">
+                        <option value="stutter_equiv">Stutter Equivalence Verification</option>
+                    </optgroup>
+                    <optgroup label="Basic Examples">
+                        <option value="counter">Simple Counter</option>
+                    </optgroup>
                 </select>
                 <label>Steps: <input type="number" class="steps-input" id="stepsInput" value="10" min="1" max="1000"></label>
                 <button class="btn btn-run" id="runBtn" disabled>
@@ -144,6 +191,11 @@
                 </button>
                 <span class="status-badge status-loading" id="statusBadge">Loading...</span>
             </div>
+        </div>
+
+        <div class="example-description" id="exampleDescription">
+            <h3>Welcome to SimASM Playground</h3>
+            <p>Select an example from the dropdown to explore SimASM's capabilities. Examples include M/M/1 queue models using different formalisms, experiments for verifying Little's Law, and behavioral equivalence verification.</p>
         </div>
 
         <div class="playground-container">
@@ -177,9 +229,821 @@
     <script src="assets/js/pyodide-runner.js"></script>
 
     <script>
+        // Example descriptions
+        const exampleDescriptions = {
+            mm1_eg: {
+                title: "M/M/1 Queue - Event Graph Model",
+                description: "Single-server queue modeled using Event Graph formalism (Schruben, 1983). Events: ARRIVE, START, FINISH. Uses Future Event List (FEL) for time advance.",
+                theory: "M/M/1: Poisson arrivals (rate λ), Exponential service (rate μ), 1 server"
+            },
+            mm1_acd: {
+                title: "M/M/1 Queue - Activity Cycle Diagram Model",
+                description: "Single-server queue modeled using Activity Cycle Diagram formalism (Tocher, 1960). Three-phase approach: A-phase (time advance), B-phase (scan), C-phase (execute).",
+                theory: "Equivalent to EG model but uses marking-based state representation"
+            },
+            littles_law_eg: {
+                title: "Little's Law Experiment - Event Graph",
+                description: "Verifies Little's Law (L = λW) using the Event Graph M/M/1 model. Collects time-average queue lengths and computes throughput.",
+                theory: "L = λW where L = avg customers, λ = arrival rate, W = avg time in system"
+            },
+            littles_law_acd: {
+                title: "Little's Law Experiment - Activity Cycle Diagram",
+                description: "Verifies Little's Law using the ACD M/M/1 model. Should produce equivalent results to the Event Graph experiment.",
+                theory: "For ρ=0.8: L≈4.0, W≈5.0, Lq≈3.2, Wq≈4.0"
+            },
+            stutter_equiv: {
+                title: "Stutter Equivalence Verification",
+                description: "Verifies that the Event Graph and ACD models are behaviorally equivalent under W-stutter equivalence. Both models should produce the same observable traces.",
+                theory: "W-stutter: TS_A ≡_W TS_B if traces match after removing consecutive duplicates"
+            },
+            counter: {
+                title: "Simple Counter",
+                description: "A basic example demonstrating SimASM syntax: variables, conditionals, and the main rule.",
+                theory: null
+            }
+        };
+
         // Example code snippets
         const examples = {
-            counter: `// Simple Counter Example
+            // =================================================================
+            // M/M/1 Event Graph Model
+            // =================================================================
+            mm1_eg: `// =============================================================================
+// M/M/1 Queue - Event Graph Model
+// =============================================================================
+// Single-server queueing system using Event Graph formalism (Schruben, 1983)
+// Events: ARRIVE -> ATTEMPT_TO_START -> START -> FINISH
+// =============================================================================
+
+import Random as rnd
+import Stdlib as lib
+
+// =============================================================================
+// DOMAINS
+// =============================================================================
+
+domain Object
+domain Load <: Object
+domain Event <: Object
+domain ArriveEvent <: Event
+domain StartEvent <: Event
+domain FinishEvent <: Event
+
+// =============================================================================
+// CONSTANTS
+// =============================================================================
+
+const iat_mean: Real        // Inter-arrival time mean (1/λ)
+const ist_mean: Real        // Service time mean (1/μ)
+const sim_end_time: Real
+
+// =============================================================================
+// STATE VARIABLES
+// =============================================================================
+
+var future_event_list: List<Event>
+var sim_clocktime: Real
+var load_id_counter: Nat
+
+var queue: List<Load>
+var server_busy: Bool
+var in_service: Load
+
+var arrival_count: Nat
+var departure_count: Nat
+var total_time_in_system: Real
+var total_time_in_queue: Real
+
+// =============================================================================
+// RANDOM STREAMS
+// =============================================================================
+
+var interarrival_time: rnd.exponential(iat_mean) as "arrivals"
+var service_time: rnd.exponential(ist_mean) as "service"
+
+// =============================================================================
+// DYNAMIC FUNCTIONS
+// =============================================================================
+
+dynamic function event_time(e: Event): Real
+dynamic function event_load(e: Event): Load
+dynamic function arrival_time(l: Load): Real
+dynamic function service_start_time(l: Load): Real
+
+static function id(obj: Object): Nat
+
+// =============================================================================
+// DERIVED FUNCTIONS (Observable State)
+// =============================================================================
+
+derived function queue_length(): Nat = lib.length(queue)
+derived function servers_busy(): Nat = if server_busy then 1 else 0
+derived function in_system(): Nat = queue_length() + servers_busy()
+
+// Predicates for verification
+derived function queue_eq_0(): Bool = queue_length() == 0
+derived function queue_eq_1(): Bool = queue_length() == 1
+derived function queue_ge_2(): Bool = queue_length() >= 2
+derived function busy(): Bool = server_busy
+
+// =============================================================================
+// RULES
+// =============================================================================
+
+rule schedule_event(e: Event, time: Real) =
+    event_time(e) := time
+    lib.add(future_event_list, e)
+endrule
+
+rule arrive() =
+    // Create new load
+    load_id_counter := load_id_counter + 1
+    let load = new Load
+    id(load) := load_id_counter
+    arrival_time(load) := sim_clocktime
+    arrival_count := arrival_count + 1
+
+    // Add to queue
+    lib.add(queue, load)
+
+    // Try to start service
+    if not server_busy and lib.length(queue) > 0 then
+        start_service()
+    endif
+
+    // Schedule next arrival
+    let next_arrive = new ArriveEvent
+    schedule_event(next_arrive, sim_clocktime + interarrival_time)
+endrule
+
+rule start_service() =
+    // Get first load from queue
+    let load = lib.first(queue)
+    lib.remove(queue, load)
+
+    // Start service
+    server_busy := true
+    in_service := load
+    service_start_time(load) := sim_clocktime
+
+    // Schedule finish
+    let finish = new FinishEvent
+    event_load(finish) := load
+    schedule_event(finish, sim_clocktime + service_time)
+endrule
+
+rule finish(load: Load) =
+    // Complete service
+    server_busy := false
+    departure_count := departure_count + 1
+
+    // Accumulate statistics
+    let time_in_system = sim_clocktime - arrival_time(load)
+    let time_in_queue = service_start_time(load) - arrival_time(load)
+    total_time_in_system := total_time_in_system + time_in_system
+    total_time_in_queue := total_time_in_queue + time_in_queue
+
+    // Start next if queue not empty
+    if lib.length(queue) > 0 then
+        start_service()
+    endif
+endrule
+
+rule timing_routine() =
+    // Sort by event time and get next
+    lib.sort(future_event_list, "event_time")
+    let next_event = lib.pop(future_event_list)
+    sim_clocktime := event_time(next_event)
+
+    // Dispatch event
+    if next_event is ArriveEvent then
+        arrive()
+    endif
+    if next_event is FinishEvent then
+        finish(event_load(next_event))
+    endif
+endrule
+
+// =============================================================================
+// INITIALIZATION
+// =============================================================================
+
+init:
+    // Parameters: ρ = λ/μ = (1/1.25)/(1/1.0) = 0.8
+    iat_mean := 1.25
+    ist_mean := 1.0
+    sim_end_time := 100.0
+
+    // State
+    sim_clocktime := 0.0
+    load_id_counter := 0
+    queue := []
+    server_busy := false
+    future_event_list := []
+
+    // Statistics
+    arrival_count := 0
+    departure_count := 0
+    total_time_in_system := 0.0
+    total_time_in_queue := 0.0
+
+    // Schedule first arrival
+    let first_arrive = new ArriveEvent
+    schedule_event(first_arrive, interarrival_time)
+endinit
+
+// =============================================================================
+// MAIN RULE
+// =============================================================================
+
+main rule main =
+    if lib.length(future_event_list) > 0 and sim_clocktime < sim_end_time then
+        timing_routine()
+    endif
+endrule`,
+
+            // =================================================================
+            // M/M/1 Activity Cycle Diagram Model
+            // =================================================================
+            mm1_acd: `// =============================================================================
+// M/M/1 Queue - Activity Cycle Diagram Model
+// =============================================================================
+// Single-server queueing system using ACD formalism (Tocher, 1960)
+// Three-phase: A-phase (time), B-phase (scan), C-phase (execute)
+// Passive states (queues): C, Q, S, Jobs
+// Active states (activities): Create, Serve
+// =============================================================================
+
+import Random as rnd
+import Stdlib as lib
+
+// =============================================================================
+// DOMAINS
+// =============================================================================
+
+domain Object
+domain Queue <: Object           // Passive state (oval in ACD)
+domain Activity <: Object        // Active state (rectangle in ACD)
+domain Token <: Object           // Entity flowing through diagram
+domain Job <: Token
+domain Resource <: Token
+domain BTOEvent <: Object        // Bound-to-occur event
+
+// =============================================================================
+// QUEUE DECLARATIONS (Passive States)
+// =============================================================================
+
+const C: Queue                   // Creator resource queue
+const Q: Queue                   // Job waiting queue
+const S: Queue                   // Server resource queue
+const Jobs: Queue                // Completed jobs (sink)
+
+// =============================================================================
+// ACTIVITY DECLARATIONS (Active States)
+// =============================================================================
+
+const Create: Activity           // Job creation activity
+const Serve: Activity            // Service activity
+
+// =============================================================================
+// PARAMETERS
+// =============================================================================
+
+const iat_mean: Real
+const ist_mean: Real
+const sim_end_time: Real
+
+// =============================================================================
+// STATE VARIABLES
+// =============================================================================
+
+var future_event_list: List<BTOEvent>
+var sim_clocktime: Real
+var job_id_counter: Nat
+var current_phase: String
+
+// Statistics
+var departure_count: Nat
+var total_time_in_system: Real
+var total_time_in_queue: Real
+
+// =============================================================================
+// RANDOM STREAMS
+// =============================================================================
+
+var duration_create: rnd.exponential(iat_mean) as "arrivals"
+var duration_serve: rnd.exponential(ist_mean) as "service"
+
+// =============================================================================
+// DYNAMIC FUNCTIONS
+// =============================================================================
+
+dynamic function marking(q: Queue): Nat
+dynamic function tokens(q: Queue): List<Token>
+dynamic function bto_activity(e: BTOEvent): Activity
+dynamic function bto_time(e: BTOEvent): Real
+dynamic function bto_tokens(e: BTOEvent): List<Token>
+dynamic function arrival_time(j: Job): Real
+dynamic function service_start_time(j: Job): Real
+
+static function id(t: Token): Nat
+
+// =============================================================================
+// DERIVED FUNCTIONS (Observable State)
+// =============================================================================
+
+derived function queue_length(): Nat = marking(Q)
+derived function servers_busy(): Nat = 1 - marking(S)
+derived function in_system(): Nat = queue_length() + servers_busy()
+
+// Predicates for verification (must match EG model)
+derived function queue_eq_0(): Bool = queue_length() == 0
+derived function queue_eq_1(): Bool = queue_length() == 1
+derived function queue_ge_2(): Bool = queue_length() >= 2
+derived function busy(): Bool = marking(S) == 0
+
+// =============================================================================
+// AT-BEGIN CONDITIONS
+// =============================================================================
+
+derived function can_create(): Bool = marking(C) > 0
+derived function can_serve(): Bool = marking(S) > 0 and marking(Q) > 0
+
+// =============================================================================
+// RULES
+// =============================================================================
+
+rule at_begin_create() =
+    // Consume creator token
+    marking(C) := marking(C) - 1
+    let creator = lib.pop(tokens(C))
+
+    // Schedule completion
+    let bto = new BTOEvent
+    bto_activity(bto) := Create
+    bto_time(bto) := sim_clocktime + duration_create
+    bto_tokens(bto) := [creator]
+    lib.add(future_event_list, bto)
+endrule
+
+rule at_end_create(bound_tokens: List<Token>) =
+    // Return creator to C
+    let creator = lib.get(bound_tokens, 0)
+    lib.add(tokens(C), creator)
+    marking(C) := marking(C) + 1
+
+    // Create new job in Q
+    job_id_counter := job_id_counter + 1
+    let job = new Job
+    id(job) := job_id_counter
+    arrival_time(job) := sim_clocktime
+    lib.add(tokens(Q), job)
+    marking(Q) := marking(Q) + 1
+endrule
+
+rule at_begin_serve() =
+    // Consume server from S
+    marking(S) := marking(S) - 1
+    let server = lib.pop(tokens(S))
+
+    // Consume job from Q
+    marking(Q) := marking(Q) - 1
+    let job = lib.pop(tokens(Q))
+    service_start_time(job) := sim_clocktime
+
+    // Schedule completion
+    let bto = new BTOEvent
+    bto_activity(bto) := Serve
+    bto_time(bto) := sim_clocktime + duration_serve
+    bto_tokens(bto) := [server, job]
+    lib.add(future_event_list, bto)
+endrule
+
+rule at_end_serve(bound_tokens: List<Token>) =
+    // Return server to S
+    let server = lib.get(bound_tokens, 0)
+    lib.add(tokens(S), server)
+    marking(S) := marking(S) + 1
+
+    // Move job to Jobs sink
+    let job = lib.get(bound_tokens, 1)
+
+    // Accumulate statistics
+    let time_in_system = sim_clocktime - arrival_time(job)
+    let time_in_queue = service_start_time(job) - arrival_time(job)
+    total_time_in_system := total_time_in_system + time_in_system
+    total_time_in_queue := total_time_in_queue + time_in_queue
+    departure_count := departure_count + 1
+
+    lib.add(tokens(Jobs), job)
+    marking(Jobs) := marking(Jobs) + 1
+endrule
+
+rule b_phase() =
+    // Scan and start activities (priority: Create, then Serve)
+    if can_create() then
+        at_begin_create()
+    elseif can_serve() then
+        at_begin_serve()
+    else
+        current_phase := "time"
+    endif
+endrule
+
+rule a_phase() =
+    // Time advance: get next BTO event
+    lib.sort(future_event_list, "bto_time")
+    let bto = lib.pop(future_event_list)
+    sim_clocktime := bto_time(bto)
+
+    // Execute completion (C-phase)
+    let activity = bto_activity(bto)
+    let bound = bto_tokens(bto)
+
+    if activity == Create then
+        at_end_create(bound)
+    endif
+    if activity == Serve then
+        at_end_serve(bound)
+    endif
+
+    current_phase := "scan"
+endrule
+
+// =============================================================================
+// INITIALIZATION
+// =============================================================================
+
+init:
+    // Parameters (same as EG for comparison)
+    iat_mean := 1.25
+    ist_mean := 1.0
+    sim_end_time := 100.0
+
+    // Create queues
+    C := new Queue
+    Q := new Queue
+    S := new Queue
+    Jobs := new Queue
+    Create := new Activity
+    Serve := new Activity
+
+    // Initialize markings
+    marking(C) := 1              // One creator token
+    marking(Q) := 0              // Empty job queue
+    marking(S) := 1              // One server (M/M/1)
+    marking(Jobs) := 0           // No completed jobs
+
+    // Initialize token lists
+    tokens(C) := []
+    tokens(Q) := []
+    tokens(S) := []
+    tokens(Jobs) := []
+
+    // Add initial tokens
+    let creator = new Resource
+    id(creator) := 0
+    lib.add(tokens(C), creator)
+
+    let server = new Resource
+    id(server) := 1
+    lib.add(tokens(S), server)
+
+    // State
+    sim_clocktime := 0.0
+    job_id_counter := 0
+    future_event_list := []
+    current_phase := "scan"
+
+    // Statistics
+    departure_count := 0
+    total_time_in_system := 0.0
+    total_time_in_queue := 0.0
+endinit
+
+// =============================================================================
+// MAIN RULE
+// =============================================================================
+
+main rule main =
+    if sim_clocktime < sim_end_time then
+        if current_phase == "scan" then
+            b_phase()
+        else
+            if lib.length(future_event_list) > 0 then
+                a_phase()
+            endif
+        endif
+    endif
+endrule`,
+
+            // =================================================================
+            // Little's Law - Event Graph
+            // =================================================================
+            littles_law_eg: `// =============================================================================
+// Little's Law Verification - Event Graph M/M/1 Queue
+// =============================================================================
+// Verifies Little's Law: L = λW
+//
+// For M/M/1 queue with ρ = λ/μ = 0.8:
+//   λ = 0.8 (arrival rate = 1/1.25)
+//   μ = 1.0 (service rate = 1/1.0)
+//   ρ = 0.8 (utilization)
+//
+// Theoretical values:
+//   L   = ρ/(1-ρ) = 4.0         (avg number in system)
+//   Lq  = ρ²/(1-ρ) = 3.2        (avg number in queue)
+//   W   = 1/(μ-λ) = 5.0         (avg time in system)
+//   Wq  = ρ/(μ-λ) = 4.0         (avg time in queue)
+//
+// Little's Law verification:
+//   L = λW  →  4.0 = 0.8 × 5.0  ✓
+//   Lq = λWq →  3.2 = 0.8 × 4.0  ✓
+// =============================================================================
+
+experiment LittlesLawEG:
+    model := "mm1_eg.simasm"
+
+    replication:
+        count: 10
+        warm_up_time: 100.0
+        run_length: 1000.0
+        seed_strategy: "incremental"
+        base_seed: 12345
+    endreplication
+
+    statistics:
+        // =====================================================================
+        // SYSTEM METRICS (L, Lq, Ls)
+        // =====================================================================
+
+        // L: Average number in system
+        stat L_system: time_average
+            expression: "in_system()"
+        endstat
+
+        // Lq: Average number in queue
+        stat L_queue: time_average
+            expression: "queue_length()"
+        endstat
+
+        // Ls: Average number in service (should ≈ ρ = 0.8)
+        stat L_service: time_average
+            expression: "servers_busy()"
+        endstat
+
+        // =====================================================================
+        // TIME METRICS (W, Wq)
+        // =====================================================================
+
+        // W: Average time in system
+        stat W_system: count
+            expression: "total_time_in_system / departure_count"
+        endstat
+
+        // Wq: Average time in queue
+        stat W_queue: count
+            expression: "total_time_in_queue / departure_count"
+        endstat
+
+        // =====================================================================
+        // THROUGHPUT
+        // =====================================================================
+
+        stat total_arrivals: count
+            expression: "arrival_count"
+        endstat
+
+        stat total_departures: count
+            expression: "departure_count"
+        endstat
+
+        // =====================================================================
+        // UTILIZATION (ρ = λ/μ, should ≈ 0.8)
+        // =====================================================================
+
+        stat rho: utilization
+            expression: "server_busy"
+        endstat
+
+    endstatistics
+
+    output:
+        format: "json"
+        file_path: "littles_law_eg_results.json"
+    endoutput
+endexperiment`,
+
+            // =================================================================
+            // Little's Law - ACD
+            // =================================================================
+            littles_law_acd: `// =============================================================================
+// Little's Law Verification - Activity Cycle Diagram M/M/1 Queue
+// =============================================================================
+// Same experiment as EG version but using the ACD model.
+// Results should be statistically equivalent.
+//
+// Expected values (M/M/1, ρ = 0.8):
+//   L ≈ 4.0, Lq ≈ 3.2, W ≈ 5.0, Wq ≈ 4.0, ρ ≈ 0.8
+// =============================================================================
+
+experiment LittlesLawACD:
+    model := "mm1_acd.simasm"
+
+    replication:
+        count: 10
+        warm_up_time: 100.0
+        run_length: 1000.0
+        seed_strategy: "incremental"
+        base_seed: 12345          // Same seed as EG for comparison
+    endreplication
+
+    statistics:
+        // =====================================================================
+        // SYSTEM METRICS
+        // =====================================================================
+
+        // L: Average number in system
+        stat L_system: time_average
+            expression: "in_system()"
+        endstat
+
+        // Lq: Average number in queue
+        stat L_queue: time_average
+            expression: "queue_length()"
+        endstat
+
+        // Ls: Average number in service
+        stat L_service: time_average
+            expression: "servers_busy()"
+        endstat
+
+        // =====================================================================
+        // TIME METRICS
+        // =====================================================================
+
+        // W: Average time in system
+        stat W_system: count
+            expression: "total_time_in_system / departure_count"
+        endstat
+
+        // Wq: Average time in queue
+        stat W_queue: count
+            expression: "total_time_in_queue / departure_count"
+        endstat
+
+        // =====================================================================
+        // THROUGHPUT & UTILIZATION
+        // =====================================================================
+
+        stat total_departures: count
+            expression: "departure_count"
+        endstat
+
+        stat rho: utilization
+            expression: "marking(S) == 0"
+        endstat
+
+    endstatistics
+
+    output:
+        format: "json"
+        file_path: "littles_law_acd_results.json"
+    endoutput
+endexperiment`,
+
+            // =================================================================
+            // Stutter Equivalence Verification
+            // =================================================================
+            stutter_equiv: `// =============================================================================
+// Stutter Equivalence Verification: Event Graph vs Activity Cycle Diagram
+// =============================================================================
+// Verifies that both M/M/1 models are behaviorally equivalent under
+// W-stutter equivalence at the observation level W = {busy}.
+//
+// W-Stutter Equivalence (Mokkedem & Mery, 1997):
+//   Two transition systems are W-stutter equivalent if their traces
+//   are identical after:
+//   1. Projecting to observation level W
+//   2. Removing consecutive duplicate states (stuttering)
+//
+// Observation Level W = {busy}:
+//   We observe only whether the server is busy or idle.
+//   - START event: busy becomes true  (0 → 1)
+//   - FINISH event: busy becomes false (1 → 0)
+//
+// Invisible (W-stutter steps):
+//   - ARRIVE when server busy (job goes to queue)
+//   - Internal ACD phase transitions
+//   - Queue management details
+//
+// Expected Result: EQUIVALENT
+//   Both models should produce identical busy/idle patterns
+//   when driven by the same random seed.
+// =============================================================================
+
+verification MM1_Stutter_Equivalence:
+
+    models:
+        import EG from "mm1_eg.simasm"
+        import ACD from "mm1_acd.simasm"
+    endmodels
+
+    seed: 42
+
+    labels:
+        // =================================================================
+        // OBSERVATION LEVEL W = {busy}
+        // =================================================================
+        // Track server state: busy (in service) or idle (available)
+        // This is the key observable for queueing system behavior
+        // =================================================================
+
+        label busy for EG: "busy()"
+        label busy for ACD: "busy()"
+
+        // =================================================================
+        // ADDITIONAL OBSERVABLES (for detailed analysis)
+        // =================================================================
+
+        label queue_empty for EG: "queue_eq_0()"
+        label queue_empty for ACD: "queue_eq_0()"
+
+        label queue_has_one for EG: "queue_eq_1()"
+        label queue_has_one for ACD: "queue_eq_1()"
+
+        label queue_has_many for EG: "queue_ge_2()"
+        label queue_has_many for ACD: "queue_ge_2()"
+
+    endlabels
+
+    observables:
+        // Primary observable: server busy state
+        observable server_busy:
+            EG -> busy
+            ACD -> busy
+        endobservable
+
+        // Queue state observables
+        observable queue_0:
+            EG -> queue_empty
+            ACD -> queue_empty
+        endobservable
+
+        observable queue_1:
+            EG -> queue_has_one
+            ACD -> queue_has_one
+        endobservable
+
+        observable queue_2plus:
+            EG -> queue_has_many
+            ACD -> queue_has_many
+        endobservable
+
+    endobservables
+
+    check:
+        type: stutter_equivalence
+        run_length: 100.0
+        timeout: 60
+    endcheck
+
+    output:
+        format: "json"
+        file_path: "mm1_stutter_equivalence_results.json"
+        include_counterexample: true
+    endoutput
+
+endverification
+
+// =============================================================================
+// INTERPRETATION OF RESULTS
+// =============================================================================
+//
+// If EQUIVALENT:
+//   The EG and ACD models produce identical observable behavior.
+//   This validates that both formalisms correctly implement M/M/1 semantics.
+//
+// If NOT_EQUIVALENT:
+//   A counterexample trace shows where the models diverge.
+//   Check: random seed synchronization, event ordering, state updates.
+//
+// =============================================================================`,
+
+            // =================================================================
+            // Simple Counter (Basic Example)
+            // =================================================================
+            counter: `// =============================================================================
+// Simple Counter Example
+// =============================================================================
+// A basic SimASM model demonstrating:
+//   - Domain declarations
+//   - Variable declarations
+//   - Conditional statements (if-then-endif)
+//   - The main rule pattern
+//   - Initialization block
+// =============================================================================
+
 domain Object
 
 var counter: Nat
@@ -195,70 +1059,6 @@ endrule
 init:
     counter := 0
     limit := 10
-endinit`,
-
-            queue: `// Basic Queue Simulation
-domain Object
-domain Item <: Object
-
-var queue_length: Nat
-var arrivals: Nat
-var departures: Nat
-var server_busy: Bool
-
-main rule step =
-    // Arrival
-    if true then
-        queue_length := queue_length + 1
-        arrivals := arrivals + 1
-    endif
-
-    // Service start
-    if not server_busy and queue_length > 0 then
-        server_busy := true
-        queue_length := queue_length - 1
-    endif
-
-    // Service complete
-    if server_busy then
-        server_busy := false
-        departures := departures + 1
-    endif
-
-    print queue_length
-endrule
-
-init:
-    queue_length := 0
-    arrivals := 0
-    departures := 0
-    server_busy := false
-endinit`,
-
-            conditional: `// Conditional Logic Example
-domain Object
-
-var x: Nat
-var y: Nat
-var result: Nat
-
-main rule step =
-    if x > y then
-        result := x - y
-    else
-        result := y - x
-    endif
-
-    x := x + 1
-    y := y + 2
-
-    print result
-endrule
-
-init:
-    x := 5
-    y := 3
-    result := 0
 endinit`
         };
 
@@ -277,14 +1077,15 @@ endinit`
                 value: examples.counter,
                 language: 'simasm',
                 theme: 'simasm-dark',
-                fontSize: 14,
+                fontSize: 13,
                 minimap: { enabled: false },
                 automaticLayout: true,
                 scrollBeyondLastLine: false,
                 lineNumbers: 'on',
                 renderWhitespace: 'selection',
                 tabSize: 4,
-                insertSpaces: true
+                insertSpaces: true,
+                wordWrap: 'on'
             });
 
             // Initialize Pyodide runner
@@ -310,6 +1111,22 @@ endinit`
             });
 
             await runner.initialize();
+        }
+
+        // Update example description
+        function updateDescription(key) {
+            const descEl = document.getElementById('exampleDescription');
+            const desc = exampleDescriptions[key];
+
+            if (desc) {
+                let html = `<h3>${desc.title}</h3><p>${desc.description}</p>`;
+                if (desc.theory) {
+                    html += `<div class="theory">${desc.theory}</div>`;
+                }
+                descEl.innerHTML = html;
+            } else {
+                descEl.innerHTML = '<h3>SimASM Playground</h3><p>Select an example to see its description.</p>';
+            }
         }
 
         // Output helpers
@@ -390,19 +1207,19 @@ endinit`
 
         // Example selector
         document.getElementById('exampleSelect').addEventListener('change', (e) => {
-            if (e.target.value && examples[e.target.value]) {
-                editor.setValue(examples[e.target.value]);
+            const key = e.target.value;
+            if (key && examples[key]) {
+                editor.setValue(examples[key]);
+                updateDescription(key);
             }
         });
 
         // Output tab switching
         document.querySelectorAll('.output-tab').forEach(tab => {
             tab.addEventListener('click', () => {
-                // Update active tab
                 document.querySelectorAll('.output-tab').forEach(t => t.classList.remove('active'));
                 tab.classList.add('active');
 
-                // Show corresponding content
                 const tabName = tab.dataset.tab;
                 document.querySelectorAll('.output-content').forEach(content => {
                     content.classList.remove('active');
