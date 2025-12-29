@@ -1,0 +1,16 @@
+# Render deployment configuration for SimASM Playground API
+# https://render.com/docs/blueprint-spec
+
+services:
+  - type: web
+    name: simasm-playground-api
+    runtime: python
+    region: oregon  # or singapore for Asia
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.11"
+    healthCheckPath: /api/health
+    autoDeploy: true
