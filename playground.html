@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SimASM Playground</title>
+    <link rel="stylesheet" href="assets/css/style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    <!-- Monaco Editor -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.44.0/min/vs/loader.min.js"></script>
+
+    <!-- Pyodide -->
+    <script src="https://cdn.jsdelivr.net/pyodide/v0.24.1/full/pyodide.js"></script>
+
+    <style>
+        .playground-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1rem;
+        }
+
+        .playground-controls {
+            display: flex;
+            gap: 0.5rem;
+            align-items: center;
+        }
+
+        .steps-input {
+            width: 80px;
+            padding: 0.5rem;
+            border: 1px solid var(--border-color);
+            border-radius: 0.25rem;
+        }
+
+        .status-badge {
+            padding: 0.25rem 0.75rem;
+            border-radius: 1rem;
+            font-size: 0.75rem;
+            font-weight: 600;
+        }
+
+        .status-loading {
+            background: #fef3c7;
+            color: #92400e;
+        }
+
+        .status-ready {
+            background: #d1fae5;
+            color: #065f46;
+        }
+
+        .status-error {
+            background: #fee2e2;
+            color: #991b1b;
+        }
+
+        .example-selector {
+            padding: 0.5rem;
+            border: 1px solid var(--border-color);
+            border-radius: 0.25rem;
+            background: white;
+            cursor: pointer;
+        }
+
+        .output-tabs {
+            display: flex;
+            gap: 0;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .output-tab {
+            padding: 0.5rem 1rem;
+            background: none;
+            border: none;
+            cursor: pointer;
+            color: var(--secondary-color);
+            border-bottom: 2px solid transparent;
+            margin-bottom: -1px;
+        }
+
+        .output-tab.active {
+            color: var(--primary-color);
+            border-bottom-color: var(--primary-color);
+        }
+
+        .output-content {
+            display: none;
+            height: calc(100% - 40px);
+            overflow: auto;
+        }
+
+        .output-content.active {
+            display: block;
+        }
+
+        .state-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.875rem;
+        }
+
+        .state-table th,
+        .state-table td {
+            padding: 0.5rem;
+            text-align: left;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .state-table th {
+            background: var(--bg-color);
+            font-weight: 600;
+        }
+    </style>
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-brand">
+            <a href="index.html">SimASM</a>
+        </div>
+        <ul class="nav-links">
+            <li><a href="index.html">Home</a></li>
+            <li><a href="tutorial/quickstart.html">Quick Start</a></li>
+            <li><a href="reference/syntax.html">Syntax Reference</a></li>
+            <li><a href="playground.html" class="active">Playground</a></li>
+            <li><a href="https://github.com/SimASM-Project" target="_blank"><i class="fab fa-github"></i> GitHub</a></li>
+        </ul>
+    </nav>
+
+    <main class="container">
+        <div class="playground-header">
+            <h1>SimASM Playground</h1>
+            <div class="playground-controls">
+                <select class="example-selector" id="exampleSelect">
+                    <option value="">-- Load Example --</option>
+                    <option value="counter">Simple Counter</option>
+                    <option value="queue">Basic Queue</option>
+                    <option value="conditional">Conditional Logic</option>
+                </select>
+                <label>Steps: <input type="number" class="steps-input" id="stepsInput" value="10" min="1" max="1000"></label>
+                <button class="btn btn-run" id="runBtn" disabled>
+                    <i class="fas fa-play"></i> Run
+                </button>
+                <span class="status-badge status-loading" id="statusBadge">Loading...</span>
+            </div>
+        </div>
+
+        <div class="playground-container">
+            <div class="editor-panel">
+                <div class="panel-header">
+                    <h3><i class="fas fa-code"></i> SimASM Editor</h3>
+                </div>
+                <div class="editor-wrapper">
+                    <div id="editor"></div>
+                </div>
+            </div>
+
+            <div class="output-panel">
+                <div class="panel-header">
+                    <h3><i class="fas fa-terminal"></i> Output</h3>
+                </div>
+                <div class="output-tabs">
+                    <button class="output-tab active" data-tab="console">Console</button>
+                    <button class="output-tab" data-tab="state">Final State</button>
+                    <button class="output-tab" data-tab="trace">Execution Trace</button>
+                </div>
+                <div id="consoleOutput" class="output-content active"></div>
+                <div id="stateOutput" class="output-content"></div>
+                <div id="traceOutput" class="output-content"></div>
+            </div>
+        </div>
+    </main>
+
+    <!-- SimASM Language Support -->
+    <script src="assets/js/simasm-language.js"></script>
+    <script src="assets/js/pyodide-runner.js"></script>
+
+    <script>
+        // Example code snippets
+        const examples = {
+            counter: `// Simple Counter Example
+domain Object
+
+var counter: Nat
+var limit: Nat
+
+main rule step =
+    if counter < limit then
+        counter := counter + 1
+        print counter
+    endif
+endrule
+
+init:
+    counter := 0
+    limit := 10
+endinit`,
+
+            queue: `// Basic Queue Simulation
+domain Object
+domain Item <: Object
+
+var queue_length: Nat
+var arrivals: Nat
+var departures: Nat
+var server_busy: Bool
+
+main rule step =
+    // Arrival
+    if true then
+        queue_length := queue_length + 1
+        arrivals := arrivals + 1
+    endif
+
+    // Service start
+    if not server_busy and queue_length > 0 then
+        server_busy := true
+        queue_length := queue_length - 1
+    endif
+
+    // Service complete
+    if server_busy then
+        server_busy := false
+        departures := departures + 1
+    endif
+
+    print queue_length
+endrule
+
+init:
+    queue_length := 0
+    arrivals := 0
+    departures := 0
+    server_busy := false
+endinit`,
+
+            conditional: `// Conditional Logic Example
+domain Object
+
+var x: Nat
+var y: Nat
+var result: Nat
+
+main rule step =
+    if x > y then
+        result := x - y
+    else
+        result := y - x
+    endif
+
+    x := x + 1
+    y := y + 2
+
+    print result
+endrule
+
+init:
+    x := 5
+    y := 3
+    result := 0
+endinit`
+        };
+
+        // Initialize Monaco Editor
+        let editor;
+        let runner;
+
+        require.config({ paths: { vs: 'https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.44.0/min/vs' } });
+
+        require(['vs/editor/editor.main'], function () {
+            // Register SimASM language
+            registerSimASMLanguage(monaco);
+
+            // Create editor
+            editor = monaco.editor.create(document.getElementById('editor'), {
+                value: examples.counter,
+                language: 'simasm',
+                theme: 'simasm-dark',
+                fontSize: 14,
+                minimap: { enabled: false },
+                automaticLayout: true,
+                scrollBeyondLastLine: false,
+                lineNumbers: 'on',
+                renderWhitespace: 'selection',
+                tabSize: 4,
+                insertSpaces: true
+            });
+
+            // Initialize Pyodide runner
+            initializeRunner();
+        });
+
+        async function initializeRunner() {
+            const statusBadge = document.getElementById('statusBadge');
+            const runBtn = document.getElementById('runBtn');
+
+            runner = new SimASMRunner({
+                onStatus: (status, message) => {
+                    statusBadge.textContent = message;
+                    statusBadge.className = 'status-badge status-' + status;
+
+                    if (status === 'ready') {
+                        runBtn.disabled = false;
+                    }
+                },
+                onError: (error) => {
+                    appendOutput('Error: ' + error, 'error');
+                }
+            });
+
+            await runner.initialize();
+        }
+
+        // Output helpers
+        function clearOutput() {
+            document.getElementById('consoleOutput').innerHTML = '';
+            document.getElementById('stateOutput').innerHTML = '';
+            document.getElementById('traceOutput').innerHTML = '';
+        }
+
+        function appendOutput(text, type = 'normal') {
+            const consoleEl = document.getElementById('consoleOutput');
+            const line = document.createElement('div');
+            line.textContent = text;
+            if (type === 'error') {
+                line.style.color = 'var(--error-color)';
+            } else if (type === 'success') {
+                line.style.color = 'var(--success-color)';
+            }
+            consoleEl.appendChild(line);
+        }
+
+        function displayState(state) {
+            const stateEl = document.getElementById('stateOutput');
+            if (!state || Object.keys(state).length === 0) {
+                stateEl.innerHTML = '<p style="padding: 1rem; color: var(--secondary-color);">No state variables</p>';
+                return;
+            }
+
+            let html = '<table class="state-table"><thead><tr><th>Variable</th><th>Value</th></tr></thead><tbody>';
+            for (const [key, value] of Object.entries(state)) {
+                html += `<tr><td><code>${key}</code></td><td><code>${JSON.stringify(value)}</code></td></tr>`;
+            }
+            html += '</tbody></table>';
+            stateEl.innerHTML = html;
+        }
+
+        function displayTrace(steps) {
+            const traceEl = document.getElementById('traceOutput');
+            if (!steps || steps.length === 0) {
+                traceEl.innerHTML = '<p style="padding: 1rem; color: var(--secondary-color);">No execution trace</p>';
+                return;
+            }
+
+            let html = '<div style="padding: 1rem;">';
+            steps.forEach((step, index) => {
+                html += `<div style="margin-bottom: 0.5rem;"><strong>Step ${index + 1}:</strong> `;
+                const vars = Object.entries(step).map(([k, v]) => `${k}=${JSON.stringify(v)}`).join(', ');
+                html += `<code>${vars || '(no changes)'}</code></div>`;
+            });
+            html += '</div>';
+            traceEl.innerHTML = html;
+        }
+
+        // Run button handler
+        document.getElementById('runBtn').addEventListener('click', async () => {
+            const source = editor.getValue();
+            const steps = parseInt(document.getElementById('stepsInput').value) || 10;
+
+            clearOutput();
+            appendOutput('Running simulation...', 'normal');
+
+            const result = await runner.runCode(source, steps);
+
+            if (result.success) {
+                appendOutput('Simulation completed successfully!', 'success');
+
+                if (result.output && result.output.length > 0) {
+                    appendOutput('\nOutput:');
+                    result.output.forEach(line => appendOutput('  ' + line));
+                }
+
+                displayState(result.final_state);
+                displayTrace(result.steps);
+            } else {
+                appendOutput('Simulation failed: ' + result.error, 'error');
+            }
+        });
+
+        // Example selector
+        document.getElementById('exampleSelect').addEventListener('change', (e) => {
+            if (e.target.value && examples[e.target.value]) {
+                editor.setValue(examples[e.target.value]);
+            }
+        });
+
+        // Output tab switching
+        document.querySelectorAll('.output-tab').forEach(tab => {
+            tab.addEventListener('click', () => {
+                // Update active tab
+                document.querySelectorAll('.output-tab').forEach(t => t.classList.remove('active'));
+                tab.classList.add('active');
+
+                // Show corresponding content
+                const tabName = tab.dataset.tab;
+                document.querySelectorAll('.output-content').forEach(content => {
+                    content.classList.remove('active');
+                });
+                document.getElementById(tabName + 'Output').classList.add('active');
+            });
+        });
+
+        // Keyboard shortcut (Ctrl+Enter to run)
+        document.addEventListener('keydown', (e) => {
+            if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                const runBtn = document.getElementById('runBtn');
+                if (!runBtn.disabled) {
+                    runBtn.click();
+                }
+            }
+        });
+    </script>
+</body>
+</html>

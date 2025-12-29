@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SimASM - Abstract State Machine Simulator</title>
+    <link rel="stylesheet" href="assets/css/style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-brand">
+            <a href="index.html">SimASM</a>
+        </div>
+        <ul class="nav-links">
+            <li><a href="index.html" class="active">Home</a></li>
+            <li><a href="tutorial/quickstart.html">Quick Start</a></li>
+            <li><a href="reference/syntax.html">Syntax Reference</a></li>
+            <li><a href="playground.html">Playground</a></li>
+            <li><a href="https://github.com/SimASM-Project" target="_blank"><i class="fab fa-github"></i> GitHub</a></li>
+        </ul>
+    </nav>
+
+    <header class="hero">
+        <h1>SimASM</h1>
+        <p class="tagline">Abstract State Machine Simulator for Discrete Event Simulation</p>
+        <div class="hero-buttons">
+            <a href="tutorial/quickstart.html" class="btn btn-primary">Get Started</a>
+            <a href="playground.html" class="btn btn-secondary">Try Online</a>
+        </div>
+    </header>
+
+    <main class="container">
+        <section class="features">
+            <h2>Features</h2>
+            <div class="feature-grid">
+                <div class="feature-card">
+                    <i class="fas fa-code"></i>
+                    <h3>Declarative Syntax</h3>
+                    <p>Define simulation models using a clean, readable domain-specific language based on Abstract State Machines.</p>
+                </div>
+                <div class="feature-card">
+                    <i class="fas fa-flask"></i>
+                    <h3>Experiment Framework</h3>
+                    <p>Run replicated experiments with automatic statistics collection, warm-up periods, and output generation.</p>
+                </div>
+                <div class="feature-card">
+                    <i class="fas fa-check-double"></i>
+                    <h3>Verification</h3>
+                    <p>Check behavioral equivalence between models using W-stutter equivalence verification.</p>
+                </div>
+                <div class="feature-card">
+                    <i class="fab fa-python"></i>
+                    <h3>Jupyter Integration</h3>
+                    <p>Use SimASM directly in Jupyter notebooks with cell magic support for interactive development.</p>
+                </div>
+            </div>
+        </section>
+
+        <section class="code-example">
+            <h2>Example: M/M/1 Queue</h2>
+            <pre><code class="language-simasm">import Random as rnd
+import Stdlib as lib
+
+domain Object
+domain Customer <: Object
+
+var queue: List&lt;Customer&gt;
+var server_busy: Bool
+var interarrival: rnd.exponential(1.0) as "arrivals"
+var service: rnd.exponential(0.8) as "service"
+
+main rule step =
+    // Process arrivals and departures
+    if not server_busy and lib.length(queue) > 0 then
+        server_busy := true
+    endif
+endrule
+
+init:
+    queue := []
+    server_busy := false
+endinit</code></pre>
+        </section>
+
+        <section class="quickstart">
+            <h2>Quick Installation</h2>
+            <pre><code class="language-bash">pip install simasm</code></pre>
+            <p>Then in Python:</p>
+            <pre><code class="language-python">import simasm
+
+# Register and run a model
+simasm.register_model("my_model", source_code)
+result = simasm.run_experiment(experiment_spec)</code></pre>
+        </section>
+    </main>
+
+    <footer>
+        <p>&copy; 2024 SimASM Project. Licensed under MIT.</p>
+    </footer>
+</body>
+</html>

@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Syntax Reference - SimASM</title>
+    <link rel="stylesheet" href="../assets/css/style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        .toc {
+            background: var(--card-bg);
+            padding: 1.5rem;
+            border-radius: 0.5rem;
+            border: 1px solid var(--border-color);
+            margin-bottom: 2rem;
+        }
+        .toc h3 {
+            margin-bottom: 1rem;
+        }
+        .toc ul {
+            list-style: none;
+            margin: 0;
+            padding: 0;
+        }
+        .toc li {
+            margin: 0.5rem 0;
+        }
+        .toc a {
+            color: var(--primary-color);
+            text-decoration: none;
+        }
+        .toc a:hover {
+            text-decoration: underline;
+        }
+        .ref-section {
+            margin: 3rem 0;
+            padding-top: 1rem;
+            border-top: 2px solid var(--border-color);
+        }
+        .ref-section:first-of-type {
+            border-top: none;
+        }
+    </style>
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-brand">
+            <a href="../index.html">SimASM</a>
+        </div>
+        <ul class="nav-links">
+            <li><a href="../index.html">Home</a></li>
+            <li><a href="../tutorial/quickstart.html">Quick Start</a></li>
+            <li><a href="syntax.html" class="active">Syntax Reference</a></li>
+            <li><a href="../playground.html">Playground</a></li>
+            <li><a href="https://github.com/SimASM-Project" target="_blank"><i class="fab fa-github"></i> GitHub</a></li>
+        </ul>
+    </nav>
+
+    <main class="container">
+        <h1>SimASM Syntax Reference</h1>
+        <p>Complete reference for the SimASM domain-specific language.</p>
+
+        <div class="toc">
+            <h3>Table of Contents</h3>
+            <ul>
+                <li><a href="#model-structure">Model Structure</a></li>
+                <li><a href="#types">Types</a></li>
+                <li><a href="#declarations">Declarations</a></li>
+                <li><a href="#functions">Functions</a></li>
+                <li><a href="#rules">Rules</a></li>
+                <li><a href="#statements">Statements</a></li>
+                <li><a href="#expressions">Expressions</a></li>
+                <li><a href="#random-streams">Random Streams</a></li>
+                <li><a href="#library-functions">Library Functions</a></li>
+                <li><a href="#experiments">Experiments</a></li>
+                <li><a href="#verification">Verification</a></li>
+            </ul>
+        </div>
+
+        <!-- Model Structure -->
+        <section id="model-structure" class="ref-section">
+            <h2>Model Structure</h2>
+            <p>A SimASM model consists of the following components in order:</p>
+
+            <pre><code>// 1. Imports
+import Random as rnd
+import Stdlib as lib
+
+// 2. Domain declarations
+domain Object
+domain Customer &lt;: Object
+
+// 3. Constants and variables
+const max_queue: Nat
+var queue_length: Nat
+
+// 4. Function declarations
+static function id(obj: Object): Nat = 0
+dynamic function state(obj: Object): Nat
+derived function total(): Nat = queue_length
+
+// 5. Rule declarations
+rule process() = ... endrule
+main rule step = ... endrule
+
+// 6. Initialization block
+init:
+    queue_length := 0
+endinit</code></pre>
+
+            <table class="syntax-table">
+                <thead>
+                    <tr><th>Component</th><th>Required</th><th>Description</th></tr>
+                </thead>
+                <tbody>
+                    <tr><td><code>import</code></td><td>Optional</td><td>Import built-in modules (Random, Stdlib)</td></tr>
+                    <tr><td><code>domain</code></td><td>At least one</td><td>Define entity types</td></tr>
+                    <tr><td><code>var/const</code></td><td>Optional</td><td>State variables and constants</td></tr>
+                    <tr><td><code>function</code></td><td>Optional</td><td>Static, dynamic, or derived functions</td></tr>
+                    <tr><td><code>rule</code></td><td>Optional</td><td>Named transition rules</td></tr>
+                    <tr><td><code>main rule</code></td><td>Required</td><td>Main simulation step</td></tr>
+                    <tr><td><code>init</code></td><td>Required</td><td>Initial state configuration</td></tr>
+                </tbody>
+            </table>
+        </section>
+
+        <!-- Types -->
+        <section id="types" class="ref-section">
+            <h2>Types</h2>
+
+            <h3>Built-in Types</h3>
+            <table class="syntax-table">
+                <thead>
+                    <tr><th>Type</th><th>Description</th><th>Example Values</th></tr>
+                </thead>
+                <tbody>
+                    <tr><td><code>Nat</code></td><td>Natural numbers (non-negative integers)</td><td><code>0</code>, <code>42</code>, <code>100</code></td></tr>
+                    <tr><td><code>Real</code></td><td>Floating-point numbers</td><td><code>3.14</code>, <code>0.0</code>, <code>1e-5</code></td></tr>
+                    <tr><td><code>Bool</code></td><td>Boolean values</td><td><code>true</code>, <code>false</code></td></tr>
+                    <tr><td><code>String</code></td><td>Text strings</td><td><code>"hello"</code>, <code>"world"</code></td></tr>
+                    <tr><td><code>Any</code></td><td>Any type (for generic functions)</td><td>-</td></tr>
+                </tbody>
+            </table>
+
+            <h3>Parameterized Types</h3>
+            <table class="syntax-table">
+                <thead>
+                    <tr><th>Type</th><th>Description</th><th>Example</th></tr>
+                </thead>
+                <tbody>
+                    <tr><td><code>List&lt;T&gt;</code></td><td>Ordered list of elements</td><td><code>List&lt;Customer&gt;</code></td></tr>
+                    <tr><td><code>Set&lt;T&gt;</code></td><td>Unordered set of unique elements</td><td><code>Set&lt;Object&gt;</code></td></tr>
+                </tbody>
+            </table>
+
+            <h3>Domain Types</h3>
+            <p>User-defined entity types:</p>
+            <pre><code>domain Object              // Base domain
+domain Customer &lt;: Object  // Customer inherits from Object
+domain Server &lt;: Object    // Server inherits from Object</code></pre>
+        </section>
+
+        <!-- Declarations -->
+        <section id="declarations" class="ref-section">
+            <h2>Declarations</h2>
+
+            <h3>Domains</h3>
+            <pre><code>domain Name                    // Simple domain
+domain Name &lt;: ParentDomain    // Domain with inheritance</code></pre>
+
+            <h3>Variables</h3>
+            <pre><code>var name: Type                         // Mutable variable
+var name: Type := initial_value        // With initial value
+var name: rnd.distribution() as "id"   // Random stream</code></pre>
+
+            <h3>Constants</h3>
+            <pre><code>const name: Type              // Constant (singleton object)</code></pre>
+        </section>
+
+        <!-- Functions -->
+        <section id="functions" class="ref-section">
+            <h2>Functions</h2>
+
+            <h3>Static Functions</h3>
+            <p>Immutable mappings that never change:</p>
+            <pre><code>static function name(param: Type): ReturnType = expression</code></pre>
+
+            <h3>Dynamic Functions</h3>
+            <p>Mutable mappings that can be updated:</p>
+            <pre><code>dynamic function name(param: Type): ReturnType</code></pre>
+
+            <h3>Derived Functions</h3>
+            <p>Computed properties based on current state:</p>
+            <pre><code>derived function name(): ReturnType = expression</code></pre>
+
+            <h3>Examples</h3>
+            <pre><code>// Static: always returns the same value for same input
+static function priority(c: Customer): Nat = 1
+
+// Dynamic: can be updated during simulation
+dynamic function location(c: Customer): Server
+
+// Derived: computed from current state
+derived function queue_length(): Nat = lib.length(queue)
+derived function utilization(): Real = busy_time / total_time</code></pre>
+        </section>
+
+        <!-- Rules -->
+        <section id="rules" class="ref-section">
+            <h2>Rules</h2>
+
+            <h3>Named Rules</h3>
+            <pre><code>rule name(parameters) =
+    statements
+endrule</code></pre>
+
+            <h3>Main Rule</h3>
+            <p>The main simulation step, executed repeatedly:</p>
+            <pre><code>main rule name =
+    statements
+endrule</code></pre>
+
+            <h3>Example</h3>
+            <pre><code>rule serve_customer(c: Customer) =
+    server_busy := true
+    current_customer := c
+    queue := lib.remove(queue, c)
+endrule
+
+main rule step =
+    if not server_busy and lib.length(queue) > 0 then
+        serve_customer(lib.first(queue))
+    endif
+endrule</code></pre>
+        </section>
+
+        <!-- Statements -->
+        <section id="statements" class="ref-section">
+            <h2>Statements</h2>
+
+            <h3>Assignment</h3>
+            <pre><code>variable := expression
+function(args) := value    // Update dynamic function</code></pre>
+
+            <h3>Conditional (if-then-else)</h3>
+            <pre><code>if condition then
+    statements
+endif
+
+if condition then
+    statements
+else
+    statements
+endif
+
+if condition1 then
+    statements
+elseif condition2 then
+    statements
+else
+    statements
+endif</code></pre>
+
+            <h3>While Loop</h3>
+            <pre><code>while condition do
+    statements
+endwhile</code></pre>
+
+            <h3>Forall (Iteration)</h3>
+            <pre><code>forall x in Domain do
+    statements
+endforall
+
+forall x in Domain with condition do
+    statements
+endforall</code></pre>
+
+            <h3>Choose (Non-deterministic)</h3>
+            <pre><code>choose x in Domain with condition do
+    statements
+endchoose</code></pre>
+
+            <h3>Parallel Block</h3>
+            <pre><code>par
+    statement1
+    statement2
+endpar</code></pre>
+
+            <h3>Other Statements</h3>
+            <table class="syntax-table">
+                <thead>
+                    <tr><th>Statement</th><th>Description</th></tr>
+                </thead>
+                <tbody>
+                    <tr><td><code>skip</code></td><td>Do nothing</td></tr>
+                    <tr><td><code>print expression</code></td><td>Output a value</td></tr>
+                    <tr><td><code>new Domain</code></td><td>Create new entity</td></tr>
+                    <tr><td><code>let name = expr in statements</code></td><td>Local binding</td></tr>
+                </tbody>
+            </table>
+        </section>
+
+        <!-- Expressions -->
+        <section id="expressions" class="ref-section">
+            <h2>Expressions</h2>
+
+            <h3>Operators (by precedence, lowest to highest)</h3>
+            <table class="syntax-table">
+                <thead>
+                    <tr><th>Category</th><th>Operators</th><th>Example</th></tr>
+                </thead>
+                <tbody>
+                    <tr><td>Logical OR</td><td><code>or</code></td><td><code>a or b</code></td></tr>
+                    <tr><td>Logical AND</td><td><code>and</code></td><td><code>a and b</code></td></tr>
+                    <tr><td>Logical NOT</td><td><code>not</code></td><td><code>not a</code></td></tr>
+                    <tr><td>Comparison</td><td><code>== != &lt; &gt; &lt;= &gt;=</code></td><td><code>x == y</code></td></tr>
+                    <tr><td>Addition</td><td><code>+ -</code></td><td><code>a + b</code></td></tr>
+                    <tr><td>Multiplication</td><td><code>* / %</code></td><td><code>a * b</code></td></tr>
+                    <tr><td>Unary</td><td><code>-</code></td><td><code>-x</code></td></tr>
+                </tbody>
+            </table>
+
+            <h3>Literals</h3>
+            <table class="syntax-table">
+                <thead>
+                    <tr><th>Type</th><th>Examples</th></tr>
+                </thead>
+                <tbody>
+                    <tr><td>Numbers</td><td><code>42</code>, <code>3.14</code>, <code>1e-5</code></td></tr>
+                    <tr><td>Booleans</td><td><code>true</code>, <code>false</code></td></tr>
+                    <tr><td>Strings</td><td><code>"hello world"</code></td></tr>
+                    <tr><td>Lists</td><td><code>[]</code>, <code>[1, 2, 3]</code></td></tr>
+                </tbody>
+            </table>
+        </section>
+
+        <!-- Random Streams -->
+        <section id="random-streams" class="ref-section">
+            <h2>Random Streams</h2>
+            <p>Define random variables with named streams for reproducibility:</p>
+
+            <pre><code>var name: rnd.distribution(parameters) as "stream_name"</code></pre>
+
+            <h3>Available Distributions</h3>
+            <table class="syntax-table">
+                <thead>
+                    <tr><th>Distribution</th><th>Parameters</th><th>Example</th></tr>
+                </thead>
+                <tbody>
+                    <tr><td><code>exponential</code></td><td>mean</td><td><code>rnd.exponential(1.5)</code></td></tr>
+                    <tr><td><code>uniform</code></td><td>min, max</td><td><code>rnd.uniform(0, 10)</code></td></tr>
+                    <tr><td><code>normal</code></td><td>mean, std</td><td><code>rnd.normal(100, 15)</code></td></tr>
+                    <tr><td><code>triangular</code></td><td>min, mode, max</td><td><code>rnd.triangular(1, 3, 5)</code></td></tr>
+                    <tr><td><code>poisson</code></td><td>lambda</td><td><code>rnd.poisson(4.0)</code></td></tr>
+                    <tr><td><code>bernoulli</code></td><td>probability</td><td><code>rnd.bernoulli(0.3)</code></td></tr>
+                    <tr><td><code>constant</code></td><td>value</td><td><code>rnd.constant(5)</code></td></tr>
+                </tbody>
+            </table>
+
+            <h3>Example</h3>
+            <pre><code>var interarrival: rnd.exponential(1.0) as "arrivals"
+var service_time: rnd.exponential(0.8) as "service"
+var batch_size: rnd.uniform(1, 5) as "batches"</code></pre>
+        </section>
+
+        <!-- Library Functions -->
+        <section id="library-functions" class="ref-section">
+            <h2>Library Functions</h2>
+            <p>Access standard library functions via <code>lib.*</code>:</p>
+
+            <h3>List Operations</h3>
+            <table class="syntax-table">
+                <thead>
+                    <tr><th>Function</th><th>Description</th><th>Example</th></tr>
+                </thead>
+                <tbody>
+                    <tr><td><code>lib.length(list)</code></td><td>Get list length</td><td><code>lib.length(queue)</code></td></tr>
+                    <tr><td><code>lib.add(list, elem)</code></td><td>Add element to list</td><td><code>lib.add(queue, c)</code></td></tr>
+                    <tr><td><code>lib.remove(list, elem)</code></td><td>Remove element from list</td><td><code>lib.remove(queue, c)</code></td></tr>
+                    <tr><td><code>lib.first(list)</code></td><td>Get first element</td><td><code>lib.first(queue)</code></td></tr>
+                    <tr><td><code>lib.last(list)</code></td><td>Get last element</td><td><code>lib.last(queue)</code></td></tr>
+                    <tr><td><code>lib.isEmpty(list)</code></td><td>Check if empty</td><td><code>lib.isEmpty(queue)</code></td></tr>
+                    <tr><td><code>lib.contains(list, elem)</code></td><td>Check membership</td><td><code>lib.contains(queue, c)</code></td></tr>
+                    <tr><td><code>lib.sort(list, key)</code></td><td>Sort by key function</td><td><code>lib.sort(queue, priority)</code></td></tr>
+                </tbody>
+            </table>
+
+            <h3>Math Operations</h3>
+            <table class="syntax-table">
+                <thead>
+                    <tr><th>Function</th><th>Description</th></tr>
+                </thead>
+                <tbody>
+                    <tr><td><code>lib.min(a, b)</code></td><td>Minimum of two values</td></tr>
+                    <tr><td><code>lib.max(a, b)</code></td><td>Maximum of two values</td></tr>
+                    <tr><td><code>lib.sum(list)</code></td><td>Sum of list elements</td></tr>
+                </tbody>
+            </table>
+        </section>
+
+        <!-- Experiments -->
+        <section id="experiments" class="ref-section">
+            <h2>Experiments</h2>
+            <p>Define simulation experiments with replication and statistics:</p>
+
+            <pre><code>experiment ExperimentName:
+    model := "path/to/model.simasm"
+
+    replication:
+        count: 10                      // Number of replications
+        warm_up_time: 100              // Warm-up period to discard
+        run_length: 1000               // Simulation duration
+        seed_strategy: "incremental"   // or "random", "explicit"
+        base_seed: 42                  // Starting seed
+    endreplication
+
+    statistics:
+        stat queue_length:
+            expression: "lib.length(queue)"
+            aggregation: time_average
+        endstat
+
+        stat throughput:
+            expression: "customers_served"
+            aggregation: count
+        endstat
+
+        stat utilization:
+            expression: "server_busy"
+            aggregation: utilization
+        endstat
+    endstatistics
+
+    output:
+        format: "json"                 // or "csv"
+        file_path: "results.json"
+    endoutput
+endexperiment</code></pre>
+
+            <h3>Aggregation Types</h3>
+            <table class="syntax-table">
+                <thead>
+                    <tr><th>Type</th><th>Description</th></tr>
+                </thead>
+                <tbody>
+                    <tr><td><code>time_average</code></td><td>Time-weighted average over simulation</td></tr>
+                    <tr><td><code>count</code></td><td>Count occurrences</td></tr>
+                    <tr><td><code>utilization</code></td><td>Fraction of time condition is true</td></tr>
+                    <tr><td><code>sum</code></td><td>Sum of values</td></tr>
+                    <tr><td><code>min</code></td><td>Minimum value observed</td></tr>
+                    <tr><td><code>max</code></td><td>Maximum value observed</td></tr>
+                </tbody>
+            </table>
+        </section>
+
+        <!-- Verification -->
+        <section id="verification" class="ref-section">
+            <h2>Verification</h2>
+            <p>Define verification specifications to check behavioral equivalence:</p>
+
+            <pre><code>verification VerificationName:
+    models:
+        import ModelA from "model_a.simasm"
+        import ModelB from "model_b.simasm"
+    endmodels
+
+    seed: 42
+
+    labels:
+        label predicate_name for ModelA: "boolean_expression"
+        label predicate_name for ModelB: "boolean_expression"
+    endlabels
+
+    observables:
+        observable observable_name:
+            ModelA -> label_for_a
+            ModelB -> label_for_b
+        endobservable
+    endobservables
+
+    check:
+        type: stutter_equivalence      // Verification method
+        run_length: 1000               // Simulation bound
+        timeout: 60                    // Timeout in seconds
+    endcheck
+
+    output:
+        format: "json"
+        file_path: "verification_result.json"
+        include_counterexample: true
+    endoutput
+endverification</code></pre>
+
+            <h3>Verification Types</h3>
+            <table class="syntax-table">
+                <thead>
+                    <tr><th>Type</th><th>Description</th></tr>
+                </thead>
+                <tbody>
+                    <tr><td><code>stutter_equivalence</code></td><td>Check W-stutter equivalence via simulation</td></tr>
+                </tbody>
+            </table>
+
+            <h3>Labels and Observables</h3>
+            <p><strong>Labels</strong> define boolean predicates on model state. <strong>Observables</strong> map corresponding predicates between models for comparison.</p>
+        </section>
+
+    </main>
+
+    <footer>
+        <p>&copy; 2024 SimASM Project. Licensed under MIT.</p>
+    </footer>
+</body>
+</html>
